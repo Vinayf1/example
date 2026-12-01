@@ -1,0 +1,8 @@
+boto3
+adobe-apis
+paramiko
+pysftp
+pgpy
+pandas
+fsspec
+s3fs 

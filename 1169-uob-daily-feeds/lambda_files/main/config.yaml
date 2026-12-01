@@ -1,0 +1,22 @@
+region_name: ap-southeast-1
+ami_id: ami-091fcc0f959e85408 # Use the latest AMI to use for your region. Found here http://imagefactory.corp.adobe.com/ Currently configured for Amazon Linux 2023
+ec2_instance_type: m5.12xlarge
+ec2_availability_zone: ap-southeast-1a
+ebs_volume: 300
+tags:
+  - Key: Adobe.ArchPath
+    Value: DX.EA.1169 #Puma goes here
+  - Key: Adobe.Owner
+    Value: de-devops@adobe.com
+  - Key: Adobe.CostCenter
+    Value: 0000102796
+  - Key: Adobe.Customer
+    Value: UOB #Replace with customer name
+  - Key: Adobe.Creator
+    Value: bmahesh #Replace this
+manifest_extension: .txt
+rsids:
+  - uobglobalprd
+  - uobdigitalpfsprd
+puma_id: 1169
+customer: UOB

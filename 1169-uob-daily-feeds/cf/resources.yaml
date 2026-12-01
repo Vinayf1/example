@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: 2010-09-09
+Parameters:
+  S3BucketName:
+    Type: String
+    Description: Name of the s3 bucket
+  Environment:
+    Type: String
+    Description: dev, staging, prod
+  UserName:
+    Type: String
+    Description: The customer's user IAM name.
+  RoleName:
+    Type: String
+    Description: The customer's sftp role name.
+Resources:
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref S3BucketName 
+  SftpUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: transfer.amazonaws.com
+          Action: sts:AssumeRole
+      Path: "/"
+      ManagedPolicyArns:
+      - arn:aws:iam::aws:policy/AmazonS3FullAccess
+      RoleName: !Ref RoleName
+  SftpUser:
+    Type: AWS::Transfer::User
+    Properties:
+      HomeDirectory:
+        Fn::Join:
+        - "/"
+        - - ''
+          - !Ref S3Bucket
+          - ''
+      Role:
+        Fn::GetAtt:
+        - SftpUserRole
+        - Arn
+      ServerId:
+        Fn::ImportValue:
+          Fn::Sub: SFTPServer
+      SshPublicKeys:
+      - ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAgEArY3BcBxchA9SRfV71sQnwjUOzjdYty2c9ETvoR2UR6B+NlCVdZwEkGzDJSi7aL+viP8Gm61v4+RezMq5gIhnswTeMfeoLfrv7PKpjm+Gen12zDcRfNbkHsaxXwI4jTgNj16DRU/O875LuUB3XBfpJQ6psxIJu/dHMmbsOmKGRnBAd/6pCeC6OKxB0tyGFiYz72VSLWG87AXvT4w1y0LM4V1fdH1vQ93DGdvAu4H7Gor2jH9dt4v2o1OqtMEmzxuCJiz1wfudd7m0sJ2BQeYlcSn4NR8VIDiNZvAV812MsujHeGh+pdWirP2Hs4CGwLuRi0rK4p66JSKUbYNBG6L9NLhJHfquDRlEbQ7CNYpfRGcOvo8408/qnFyNc7QtYx25R36apZ4sIjjnZXSxw4RdF3XXxzwyv4h0ma5iVeiHmcT8McuQdfRfPObIYr0EHve/YT5BZ9xMJDy7qn4c+63Vlyj8/PqwpqG1s0aGhZnzFK1Ak9gvGc5Uxk9EP5gRDRYQthZG1NvfJ4QTfMOV2dAegvC3++E7kpBxGvZ5csGHao02PR2pCS+saUnsMjBlpEHZ7mNUO/xDYyEt+EjmYhm6vdif3b8gZAw41u77RabCU2q7YvXr9VnSc+zZQRMg0vfOZrU9cewWZFud3TOZFjcZlnbFEJQXC7IZygiunYCFVS8= Adobe Digital Marketing SFTP Key 2013-10
+      UserName: !Ref UserName

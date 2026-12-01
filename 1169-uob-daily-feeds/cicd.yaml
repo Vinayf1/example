@@ -1,0 +1,58 @@
+branches:
+  main:
+    - deploy-dev
+    - deploy-prod
+    - cleanup-dev
+steps:
+  deploy-dev:
+    image: cicd-builder
+    env:
+      AWS_REGION: vault::acs_gdc_de_aep/ea/cicd/aws/dev/region::sin
+      AFL_VAR_VAULT_HOST: vault::acs_gdc_de_aep/ea/vault::dev/host
+      AFL_VAR_VAULT_CONFIG_PATH: acs_gdc_de_aep/ea/customers/uob/uobdaily_1169_test
+      AWS_ACCESS_KEY_ID: vault::acs_gdc_de_aep/ea/cicd/aws/dev/credentials::access_key
+      AWS_SECRET_ACCESS_KEY: vault::acs_gdc_de_aep/ea/cicd/aws/dev/credentials::secret_key
+      ARTIFACTORY_USERNAME: vault::acs_de/cicd/artifactory::snapshot/username
+      ARTIFACTORY_PASSWORD: vault::acs_de/cicd/artifactory::snapshot/password
+      ARTIFACTORY_DOCKER_REPO: vault::acs_de/cicd/artifactory::snapshot/docker/repo
+      ENVIRONMENT: DEV
+      AFL_VAR_ENVIRONMENT: DEV
+      AFL_VAR_BUCKET: adobe-dx-ea-uob-1169-dev
+    commands:
+      - bash ./cicd-deploy.sh
+    vaultV2: true
+  deploy-prod:
+    image: cicd-builder
+    wait: true
+    env:
+      AWS_REGION: vault::acs_gdc_de_aep/cicd/aws/prod/region::sin
+      AFL_VAR_VAULT_HOST: vault::acs_gdc_de_aep/vault::prod/host
+      AFL_VAR_VAULT_CONFIG_PATH: acs_gdc_de_aep/ea/customers/uob/uobdaily_1169
+      AWS_ACCESS_KEY_ID: vault::acs_gdc_de_aep/cicd/aws/prod/credentials::access_key
+      AWS_SECRET_ACCESS_KEY: vault::acs_gdc_de_aep/cicd/aws/prod/credentials::secret_key
+      ARTIFACTORY_USERNAME: vault::acs_de/cicd/artifactory::release/username
+      ARTIFACTORY_PASSWORD: vault::acs_de/cicd/artifactory::release/password
+      ARTIFACTORY_DOCKER_REPO: vault::acs_de/cicd/artifactory::release/docker/repo
+      ENVIRONMENT: PROD
+      AFL_VAR_ENVIRONMENT: PROD
+      AFL_VAR_BUCKET: adobe-dx-ea-uob-1169-prod
+    commands:
+      - bash ./cicd-deploy.sh
+    vaultV2: true
+  cleanup-dev:
+    wait: true
+    image: cicd-builder
+    env:
+      AWS_ACCESS_KEY_ID: vault::acs_de/cicd/aws::dev/credentials/access_key
+      AWS_SECRET_ACCESS_KEY: vault::acs_de/cicd/aws::dev/credentials/secret_key
+      AWS_REGION: vault::acs_de/cicd/aws::dev/region
+      ARTIFACTORY_USERNAME: vault::acs_de/cicd/artifactory::snapshot/username
+      ARTIFACTORY_PASSWORD: vault::acs_de/cicd/artifactory::snapshot/password
+      ARTIFACTORY_DOCKER_REPO: vault::acs_de/cicd/artifactory::release/docker/repo
+      ARTIFACTORY_PYPI_REPO: vault::acs_de/cicd/artifactory::release/pypi/url
+      ENVIRONMENT: DEV
+      AFL_VAR_ENVIRONMENT: DEV
+      AFL_VAR_BUCKET: adobe-dx-ea-uob-1169-dev
+    commands:
+      - bash ./cicd-cleanup.sh
+    vaultV2: true

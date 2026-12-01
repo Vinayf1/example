@@ -1,0 +1,267 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  CloudFormation template to deploy a Lambda function with permissions to call the EC2 RunInstances API.
+Parameters:
+  S3BucketName:
+    Type: String
+  S3SourcePath:
+    Type: String
+  S3ProcessPath:
+    Type: String
+  S3ArchivePath:
+    Type: String
+  FileDate:
+    Type: String      
+  VaultHostName:
+    Type: String
+  VaultPath:
+    Type: String
+  EC2RoleName:
+    Type: String
+  MainScript:
+    Type: String
+  LambdaLayerS3Key:
+    Type: String
+  LayerName:
+    Type: String
+  Environment:
+    Type: String
+  FunctionName:
+    Type: String
+  AWSRegion:
+    Type: String    
+  RSIDS:
+    Type: String
+  RetryScript:
+    Type: String
+  S3FinalPath:
+    Type: String        
+Resources:
+  EC2InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref EC2RoleName
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ec2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ec2-execution-policy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "s3:DeleteObject"
+                  - "s3:GetObject"
+                  - "s3:PutObject"
+                  - "s3:PutObjectAcl"
+                  - "s3:ListObjectsV2"
+                  - "s3:ListBucket"
+                  - "s3:GetBucketLocation"
+                  - "s3:ListAllMyBuckets"
+                Resource:
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName ] ]
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName, "/*" ] ]
+              - Effect: Allow
+                Action:
+                  - "ec2:GetInstanceMetadataDefaults"
+                  - "ec2:TerminateInstances"
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:UpdateSecret
+                Resource: !Join [ "", [ "arn:aws:secretsmanager:", !Ref AWSRegion, ":*:secret:*" ] ]    
+              - Effect: Allow
+                Action:
+                  - "ses:GetTemplate"
+                  - "ses:CreateTemplate"
+                  - "ses:SendTemplatedEmail"
+                  - "ses:SendEmail"
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - cloudformation:ListStacks
+                  - cloudformation:DescribeStacks
+                Resource: '*'      
+
+  EC2InstanceProfile:
+    Type: "AWS::IAM::InstanceProfile"
+    Properties:
+      InstanceProfileName: !Ref EC2RoleName
+      Roles:
+        - !Ref EC2InstanceRole
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref FunctionName
+      Action: lambda:InvokeFunction
+      Principal: lambda.amazonaws.com
+      SourceArn: !GetAtt  RetryLambdaFunction.Arn
+  LambdaExecutionRole:
+    Type: 'AWS::IAM::Role'
+    Properties: 
+      AssumeRolePolicyDocument: 
+        Version: '2012-10-17'
+        Statement: 
+          - Effect: Allow
+            Principal: 
+              Service: 'lambda.amazonaws.com'
+            Action: 'sts:AssumeRole'
+      Policies: 
+        - PolicyName: 'LambdaEC2AccessPolicy'
+          PolicyDocument: 
+            Version: '2012-10-17'
+            Statement: 
+              - Effect: Allow
+                Action: 
+                  - 'ec2:RunInstances'
+                  - 'ec2:CreateTags'
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - "s3:DeleteObject"
+                  - "s3:GetObject"
+                  - "s3:PutObject"
+                  - "s3:PutObjectAcl"
+                  - "s3:ListObjectsV2"
+                  - "s3:ListBucket"
+                  - "s3:GetBucketLocation"
+                  - "s3:ListAllMyBuckets"
+                Resource:
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName ] ]
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName, "/*" ] ]
+              - Effect: Allow
+                Action:
+                  - cloudformation:ListStacks
+                  - cloudformation:DescribeStacks
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:UpdateSecret
+                Resource: !Join [ "", [ "arn:aws:secretsmanager:", !Ref AWSRegion, ":*:secret:*" ] ]      
+              - Effect: Allow
+                Action: 
+                  - 'logs:CreateLogGroup'
+                  - 'logs:CreateLogStream'
+                  - 'logs:PutLogEvents'
+                Resource: 'arn:aws:logs:*:*:*'
+              - Effect: Allow
+                Action: 
+                  - 'iam:PassRole'
+                Resource: '*'
+  RetryExecutionRole:
+    Type: 'AWS::IAM::Role'
+    Properties: 
+      AssumeRolePolicyDocument: 
+        Version: '2012-10-17'
+        Statement: 
+          - Effect: Allow
+            Principal: 
+              Service: 'lambda.amazonaws.com'
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: LambdaInvokeAndS3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt LambdaFunction.Arn
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:GetObject
+                Resource:
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName ] ]
+                  - !Join [ "", [ "arn:aws:s3:::", !Ref S3BucketName, "/*" ] ]
+  LambdaFunction:
+    Type: "AWS::Lambda::Function"
+    Properties:
+      FunctionName: !Ref FunctionName
+      Description: "Lambda Function to spin up an EC2 instance"
+      Handler: index.lambda_handler
+      MemorySize: 128
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Runtime: python3.10
+      Timeout: 180
+      Environment: 
+          Variables: 
+            S3_SOURCE_BUCKET: !Ref S3BucketName
+            S3_SOURCE_PATH: !Ref S3SourcePath
+            S3_PROCESS_PATH:  !Ref S3ProcessPath
+            S3_ARCHIVE_PATH:  !Ref S3ArchivePath
+            VAULT_HOST: !Ref VaultHostName
+            VAULT_PATH: !Ref VaultPath
+            FILE_DATE: !Ref FileDate
+            INSTANCE_PROFILE_NAME: !Ref EC2InstanceProfile
+            SUBNET_ID: !ImportValue AdobeVPCSubnetPriv1
+            SG_ID: !ImportValue AdobeVPCPrivateSGAllIPs
+            ENVIRONMENT: !Ref Environment
+      Code:
+        S3Bucket: !Ref S3BucketName
+        S3Key: !Join [ ".", [ !Ref MainScript, "zip"]]
+      Layers:
+        - !Ref LambdaLayer
+  RetryLambdaFunction:
+    Type: "AWS::Lambda::Function"
+    Properties:
+      FunctionName: !Join [ "_", [ !Ref FunctionName, "retry"]]
+      Description: "Lambda Function to retry failed invocations "
+      Handler: main.lambda_handler
+      MemorySize: 128
+      Role: !GetAtt RetryExecutionRole.Arn
+      Runtime: python3.10
+      Timeout: 180
+      Environment: 
+          Variables: 
+            S3_SOURCE_BUCKET: !Ref S3BucketName
+            S3_PROCESS_PATH:  !Ref S3FinalPath
+            S3_SOURCE_PATH: !Ref S3SourcePath
+            RSIDS: !Ref RSIDS
+            FUNCTION_NAME: !Ref FunctionName
+      Code:
+        S3Bucket: !Ref S3BucketName
+        S3Key: !Join [ ".", [ !Ref RetryScript, "zip"]]
+      Layers:
+        - !Ref LambdaLayer
+  
+  LambdaLayer:
+    Type: AWS::Lambda::LayerVersion
+    Properties:
+      LayerName: !Ref LayerName
+      CompatibleRuntimes:
+        - python3.10
+      Content:
+        S3Bucket: !Ref S3BucketName
+        S3Key: !Ref LambdaLayerS3Key
+      Description: Adobe apis and other python dependency requirements  
+  
+  HourlyLambdaTriggerRule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: "cron(30 21,22,23,0,1,2,3,4 * * ? *)" #Modify this according to project needs
+      Targets:
+        - Arn: !GetAtt RetryLambdaFunction.Arn
+          Id: "TargetLambda"
+          Input: "{}"
+
+  LambdaInvokePermissionForCron:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Join [ "_", [ !Ref FunctionName, "retry"]]
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt HourlyLambdaTriggerRule.Arn
+      
+
+
+                
+                
